@@ -11,27 +11,17 @@ Gulp is a command-line RSS feed aggregator written in Go. It allows you to regis
 ## Commands
 Usage: `go run . <command> [args...]`
 
-### Users
 | Command | Description |
 |---|---|
 | `register <username>` | Creates a new user and logs into the account. Username must not exist yet. |
 | `login <username>` | Logs in if provided username is exists. |
 | `users` | Lists all users. |
 | `reset` | Deletes all existing users (and their feed and follows). Intended for development. |
-
-### Feeds
-| Command | Description |
-|---|---|
 | `addfeed <name> <url>` | Creates a feed. You automatically follow feeds you add. |
 | `feeds` | Lists all feeds with their name, URL, and the user who added them |
 | `follow <url>` | Follows an existing feed. |
 | `unfollow <url>` | Unfollows a feed. |
 | `following` | Lists the feeds you follow. |
-
-
-### Posts
-| Command | Description |
-|---|---|
 | `agg <interval>` | Aggregate feeds at provided interval (e.g. 30s, 5m, 1h30m; units: ns, us, ms, s, m, h). Prints resulting feeds. |
 | `browse [limit]` | Shows the latest posts from feeds you follow (default: 2). |
 
