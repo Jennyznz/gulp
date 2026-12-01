@@ -90,7 +90,7 @@ type commands struct {
 // Logs user in if provided username found in database.
 func handlerLogin(s *state, cmd command) error {
 	if len(cmd.arguments) != 1 {
-		return errors.New("login command expects one argument: <username>")
+		return errors.New("login: expects one argument <username>")
 	}
 
 	username := cmd.arguments[0]
@@ -111,7 +111,7 @@ func handlerLogin(s *state, cmd command) error {
 // Creates a new user and logs into the account. Username must not already exist.
 func handlerRegister(s *state, cmd command) error {
 	if len(cmd.arguments) != 1 {
-		return errors.New("register command expects one argument: <username>")
+		return errors.New("register: expects one argument <username>")
 	}
 
 	username := cmd.arguments[0]
@@ -142,10 +142,10 @@ func handlerRegister(s *state, cmd command) error {
 	return nil
 }
 
-// Deletes all existing entries in the users table
+// Deletes all existing entries in the users database
 func handlerReset(s *state, cmd command) error {
 	if len(cmd.arguments) > 0 {
-		return errors.New("reset command expects zero arguments")
+		return errors.New("reset: expects zero arguments")
 	}
 
 	err := s.db.Reset(context.Background())
@@ -156,10 +156,10 @@ func handlerReset(s *state, cmd command) error {
 	return nil
 }
 
-// Prints all existing users' names.
+// Prints name of all existing users
 func handlerGetUsers(s *state, cmd command) error {
 	if len(cmd.arguments) > 0 {
-		return errors.New("users command expects zero arguments")
+		return errors.New("users: expects zero arguments")
 	}
 
 	users, err := s.db.GetUsers(context.Background())
@@ -255,10 +255,10 @@ func fetchFeed (ctx context.Context, feedURL string) (*RSSFeed, error) {
 	return result, nil
 }
 
-// Aggregate feeds at provided interval and prints resulting feeds.
+// Aggregate feeds at provided interval. Prints resulting feeds.
 func handlerAgg (s *state, cmd command) error {
 	if len(cmd.arguments) != 1 {
-		return errors.New("agg command expects 1 argument: <duration>")
+		return errors.New("agg: expects 1 argument <duration> (e.g. 30s, 5m, 1h30m; units: ns, us, ms, s, m, h)")
 	}
 
 	// Extract and parse the provided time between requests
@@ -350,7 +350,7 @@ func aggregation(s *state) error {
 // Registers/creates a feed for a user. Users automatically follow the feeds they create.
 func handlerAddFeed(s *state, cmd command, user database.User) error {
 	if len(cmd.arguments) != 2 {
-		return errors.New("addfeed command expects 2 arguments: <feed name> <feed url>")
+		return errors.New("addfeed: expects 2 arguments <feed name> <feed url>")
 	}
 
 	// Extract feed name and url
@@ -389,7 +389,7 @@ func handlerAddFeed(s *state, cmd command, user database.User) error {
 // Prints feed name, url, and user for all feeds stored in database.
 func handlerFeeds(s *state, cmd command) error {
 	if len(cmd.arguments) > 0 {
-		return errors.New("feeds command expects 0 arguments")
+		return errors.New("feeds: expects zero arguments")
 	}
 
 	feeds, err := s.db.GetFeeds(context.Background())
@@ -410,10 +410,10 @@ func handlerFeeds(s *state, cmd command) error {
 	return nil
 }
 
-// Follows a feed.
+// Current user follows feed at provided url.
 func handlerFollow(s *state, cmd command, user database.User) error {
 	if len(cmd.arguments) != 1 {
-		return errors.New("follow command expects 1 argument: <feed url>")
+		return errors.New("follow: expects 1 argument <feed url>")
 	}
 
 	// Get current user's ID
@@ -448,7 +448,7 @@ func handlerFollow(s *state, cmd command, user database.User) error {
 // Prints all feeds followed by the current user.
 func handlerFollowing(s *state, cmd command, user database.User) error {
 	if len(cmd.arguments) > 0 {
-		return errors.New("following command expects 0 arguments")
+		return errors.New("following: expects zero arguments")
 	}
 
 	// Fetch feed follows for current user
@@ -485,7 +485,7 @@ func middlewareLoggedIn(handler func(s *state, cmd command, user database.User) 
 
 func handlerUnfollow(s *state, cmd command, user database.User) error {
 	if len(cmd.arguments) != 1 {
-		return errors.New("unfollow command expects 1 argument")
+		return errors.New("unfollow: expects 1 argument <url>")
 	}
 
 	// Get feedID of provided URL
@@ -508,7 +508,7 @@ func handlerUnfollow(s *state, cmd command, user database.User) error {
 // Prints user's posts
 func handlerBrowse(s *state, cmd command, user database.User) error {
 	if len(cmd.arguments) > 1 {
-		return errors.New("browse command expects 0 or 1 arguments: <post limit (optional)>")
+		return errors.New("browse: expects 0 or 1 arguments [post limit]")
 	}
 
 	// Get post limit, or default to 2

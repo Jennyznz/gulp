@@ -8,14 +8,43 @@ Gulp is a command-line RSS feed aggregator written in Go. It allows you to regis
 - Follow and unfollow feeds added by other users
 - Browse posts from followed feeds
 
+## Commands
+Usage: `go run . <command> [args...]`
+
+### Users
+| Command | Description |
+|---|---|
+| `register <username>` | Creates a new user and logs into the account. Username must not exist yet. |
+| `login <username>` | Logs in if provided username is exists. |
+| `users` | Lists all users. |
+| `reset` | Deletes all existing users (and their feed and follows). Intended for development. |
+
+### Feeds
+| Command | Description |
+|---|---|
+| `addfeed <name> <url>` | Creates a feed. You automatically follow feeds you add. |
+| `feeds` | Lists all feeds with their name, URL, and the user who added them |
+| `follow <url>` | Follows an existing feed. |
+| `unfollow <url>` | Unfollows a feed. |
+| `following` | Lists the feeds you follow. |
+
+
+### Posts
+| Command | Description |
+|---|---|
+| `agg <interval>` | Aggregate feeds at provided interval (e.g. 30s, 5m, 1h30m; units: ns, us, ms, s, m, h). Prints resulting feeds. |
+| `browse [limit]` | Shows the latest posts from feeds you follow (default: 2). |
+
+
 ## Prerequisites
 - Go (1.22 or later)
 - PostgreSQL (15 or later)
 
 ## Setup
 1. Install Go and PostgreSQL
-2. Start Postgres server (replace 16 with your version)
-MacOS (Homebrew): 
+2. Start Postgres server
+
+MacOS (Homebrew; replace 16 with your version): 
 ```
 brew services start postgresql@16
 ```
@@ -41,19 +70,24 @@ sudo systemctl start postgresql
         ALTER USER postgres PASSWORD 'postgres';
         ```
 
-4. Create database, then exit with `\q`:
-    ```CREATE DATABASE gulp;```
-5. Install Gulp
-    ```go install github.com/<your-username>/gulp@latest```
-6. Run the database migrations:
+4. In the psql session, create the database, then exit with `\q`:
+    ```sql
+    CREATE DATABASE gulp;
     ```
-    go install github.com/pressly/goose/v3/cmd/goose@latest
+5. Clone the repo and install Gulp and goose:
+    ```bash
     git clone https://github.com/<your-username>/gulp.git
-    cd gulp/sql/schema
-    goose postgres "postgres://postgres:postgres@localhost:5432/gulp" up
+    cd gulp
+    go install .
+    go install github.com/pressly/goose/v3/cmd/goose@latest
     ```
-
-    On MacOS, use `postgres://<you-mac-username>:@localhost:5432/gulp`
+    Make sure `$(go env GOPATH)/bin` is on your PATH.
+6. Run the migrations:
+    ```bash
+    cd sql/schema
+    goose postgres "postgres://postgres:postgres@localhost:5432/gulp?sslmode=disable" up
+    ```
+    On macOS, use `postgres://<your-mac-username>@localhost:5432/gulp?sslmode=disable`.
 7. Create config file at ~/.gulpconfig.json
     ```
     {
@@ -61,7 +95,6 @@ sudo systemctl start postgresql
     }
     ```
     On MacOS, use `postgres://<you-mac-username>:@localhost:5432/gulp?sslmode=disable`
-
 
 ## License
 MIT
