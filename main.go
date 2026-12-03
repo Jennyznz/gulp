@@ -11,7 +11,7 @@ import (
 	"html"
 	"io"
 	"errors"
-	"strconv"
+	"flag"
 
 	"gulp/internal/config"
 	"gulp/internal/database"
@@ -505,29 +505,59 @@ func handlerUnfollow(s *state, cmd command, user database.User) error {
 	return nil
 }
 
+type browseFlags struct {
+	Sort string
+	Limit int
+}
+
+func parseBrowseFlags(args []string) (browseFlags, error){
+	// Define default values of flags and -help text
+	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
+	sort := fs.String("sort", "published", "sort flag options (default is published): published, title, feed")
+	limit := fs.Int("limit", 5, "limit flag accepts integers (default is 5)")
+
+	if err := fs.Parse(args); err != nil {
+		return browseFlags{}, err
+	}
+
+	// Reject stray positional arguments
+	if fs.NArg() > 0 {
+		return browseFlags{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+
+	// Check sort value
+	switch *sort {
+	case "published", "title", "feed":
+	default:
+		return browseFlags{}, fmt.Errorf("invalid --sort value %q (want 'published', 'title', or 'feed')", *sort)
+	}
+
+	// Limit must be a positive integer
+	if *limit < 1 {
+		return browseFlags{}, errors.New("--limit must equal at least 1")
+	}
+
+	return browseFlags{
+		Sort: *sort,
+		Limit: *limit,
+	}, nil
+}
+
 // Prints user's posts
 func handlerBrowse(s *state, cmd command, user database.User) error {
-	if len(cmd.arguments) > 1 {
-		return errors.New("browse: expects 0 or 1 arguments [post limit]")
+	flags, err := parseBrowseFlags(cmd.arguments)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil // usage guidelines already printed
 	}
-
-	// Get post limit, or default to 2
-	limit := "2"
-	if len(cmd.arguments) == 1 {
-		limit = cmd.arguments[0]
-	}
-
-	// Convert limit to int32
-	intLimit, err := strconv.Atoi(limit)
 	if err != nil {
 		return err
 	}
-	int32Limit := int32(intLimit)
 
 	// Get current user's posts from database
 	posts, err := s.db.GetPostsForUser(context.Background(), database.GetPostsForUserParams{
 							UserID: user.ID,
-							Limit: int32Limit,
+							Sort: flags.Sort,
+							ResultLimit: int32(flags.Limit),
 						})
 	if err != nil {
 		return err

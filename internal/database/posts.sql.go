@@ -70,17 +70,24 @@ WITH user_feed_follows AS (
 SELECT posts.id, posts.created_at, posts.updated_at, posts.title, posts.url, posts.description, posts.published_at, posts.feed_id
 FROM user_feed_follows
 INNER JOIN posts ON user_feed_follows.feed_id = posts.feed_id
-ORDER BY posts.updated_at DESC
-LIMIT $2
+INNER JOIN feeds ON feeds.id = posts.feed_id
+ORDER BY
+    CASE WHEN $2::text = 'published' THEN posts.published_at  END DESC NULLS LAST,
+    CASE WHEN $2::text = 'title' THEN lower(posts.title) END ASC,
+    CASE WHEN $2::text = 'feed' THEN lower(feeds.name) END ASC,
+    posts.published_at DESC NULLS LAST,
+    posts.id DESC
+LIMIT $3
 `
 
 type GetPostsForUserParams struct {
-	UserID uuid.UUID
-	Limit  int32
+	UserID      uuid.UUID
+	Sort        string
+	ResultLimit int32
 }
 
 func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams) ([]Post, error) {
-	rows, err := q.db.QueryContext(ctx, getPostsForUser, arg.UserID, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, getPostsForUser, arg.UserID, arg.Sort, arg.ResultLimit)
 	if err != nil {
 		return nil, err
 	}
