@@ -21,9 +21,12 @@ FROM user_feed_follows
 INNER JOIN posts ON user_feed_follows.feed_id = posts.feed_id
 INNER JOIN feeds ON feeds.id = posts.feed_id
 ORDER BY
-    CASE WHEN @sort::text = 'published' THEN posts.published_at  END DESC NULLS LAST,
-    CASE WHEN @sort::text = 'title' THEN lower(posts.title) END ASC,
-    CASE WHEN @sort::text = 'feed' THEN lower(feeds.name) END ASC,
+    CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'desc' THEN posts.published_at  END DESC,
+    CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'asc' THEN posts.published_at  END ASC,
+    CASE WHEN @sort::text = 'title' AND @sort_order:: text = 'asc' THEN lower(posts.title) END ASC,
+    CASE WHEN @sort::text = 'title' AND @sort_order:: text = 'desc' THEN lower(posts.title) END DESC,
+    CASE WHEN @sort::text = 'feed' AND @sort_order:: text = 'asc' THEN lower(feeds.name) END ASC,
+    CASE WHEN @sort::text = 'feed' AND @sort_order:: text = 'desc' THEN lower(feeds.name) END DESC,
     posts.published_at DESC NULLS LAST,
     posts.id DESC
 LIMIT @result_limit;

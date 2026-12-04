@@ -508,13 +508,15 @@ func handlerUnfollow(s *state, cmd command, user database.User) error {
 type browseFlags struct {
 	Sort string
 	Limit int
+	Order string
 }
 
 func parseBrowseFlags(args []string) (browseFlags, error){
 	// Define default values of flags and -help text
 	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
-	sort := fs.String("sort", "published", "sort flag options (default is published): published, title, feed")
-	limit := fs.Int("limit", 5, "limit flag accepts integers (default is 5)")
+	sort := fs.String("sort", "published", "options: published (default), title, feed")
+	limit := fs.Int("limit", 5, "accepts integers (default is 5)")
+	order := fs.String("order", "", "options: asc (default for title and feed), desc (default for published date) ")
 
 	if err := fs.Parse(args); err != nil {
 		return browseFlags{}, err
@@ -525,14 +527,30 @@ func parseBrowseFlags(args []string) (browseFlags, error){
 		return browseFlags{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 
-	// Check sort value
+	// Check 'sort' value
 	switch *sort {
 	case "published", "title", "feed":
 	default:
 		return browseFlags{}, fmt.Errorf("invalid --sort value %q (want 'published', 'title', or 'feed')", *sort)
 	}
 
-	// Limit must be a positive integer
+	// Set default 'order' flag value, if it is not provided by user
+	if *order == "" {
+		if *sort == "published" {
+			*order = "desc"
+		} else {
+			*order = "asc"
+		}
+	}
+
+	// Check 'order' value
+	switch *order {
+	case "asc", "desc":
+	default:
+		return browseFlags{}, fmt.Errorf("invalid --order value %q (want 'asc' or 'desc')", *order)
+	}
+
+	// 'limit' must be a positive integer
 	if *limit < 1 {
 		return browseFlags{}, errors.New("--limit must equal at least 1")
 	}
@@ -540,7 +558,30 @@ func parseBrowseFlags(args []string) (browseFlags, error){
 	return browseFlags{
 		Sort: *sort,
 		Limit: *limit,
+		Order: *order,
 	}, nil
+}
+
+// Helper function to format header of browse command output
+func describeSort(sort, order string) string {
+	direction := "ascending"
+	if order == "desc" {
+		direction = "descending"
+	}
+
+	var hint string
+	switch {
+	case sort == "published" && order == "desc":
+		hint = "newest first"
+	case sort == "published" && order == "asc":
+		hint = "oldest first"
+	case order == "asc":	// when sort=feed and sort=title
+		hint = "A -> Z"
+	default:	// when sort=feed and sort=title, order=desc
+		hint = "Z -> A"
+	}
+
+	return fmt.Sprintf("%s (%s, %s)", sort, direction, hint)
 }
 
 // Prints user's posts
@@ -552,6 +593,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	if err != nil {
 		return err
 	}
+
 
 	// Get current user's posts from database
 	posts, err := s.db.GetPostsForUser(context.Background(), database.GetPostsForUserParams{
@@ -568,7 +610,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	}
 
 
-	fmt.Printf("Showing %d posts, sorted by %s\n\n", len(posts), flags.Sort)
+	fmt.Printf("Showing %d posts, sorted by %s\n\n", len(posts), describeSort(flags.Sort, flags.Order))
 	for _, post := range posts {
 		fmt.Printf("* %s\n", post.Title)
 		fmt.Printf("	%s\n", post.PublishedAt.Format("2006-01-02"))
