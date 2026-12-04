@@ -560,13 +560,19 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 							ResultLimit: int32(flags.Limit),
 						})
 	if err != nil {
-		return err
+		return fmt.Errorf("Error fetching user posts: %w", err)
 	}
 
-	// Print posts to console
+	if len(posts) == 0 {
+		fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
+	}
+
+
+	fmt.Printf("Showing %d posts, sorted by %s\n\n", len(posts), flags.Sort)
 	for _, post := range posts {
-		fmt.Println(post)
+		fmt.Printf("* %s\n", post.Title)
+		fmt.Printf("	%s\n", post.PublishedAt.Format("2006-01-02"))
+		fmt.Printf("	%s\n\n", post.Url)
 	}
-
 	return nil
 }
