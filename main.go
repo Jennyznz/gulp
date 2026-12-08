@@ -12,6 +12,8 @@ import (
 	"io"
 	"errors"
 	"flag"
+	"strings"
+	"strconv"
 
 	"gulp/internal/config"
 	"gulp/internal/database"
@@ -509,14 +511,33 @@ type browseFlags struct {
 	Sort string
 	Limit int
 	Order string
+	Since time.Time // when zero, there is no filter
+	SinceLabel string // value provided by user, for display
 }
 
 func parseBrowseFlags(args []string) (browseFlags, error){
 	// Define default values of flags and -help text
 	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
-	sort := fs.String("sort", "published", "options: published (default), title, feed")
-	limit := fs.Int("limit", 5, "accepts integers (default is 5)")
+
+	sort := fs.String("sort", "published", "options: published, title, feed")
+	limit := fs.Int("limit", 5, "accepts integers")
 	order := fs.String("order", "", "options: asc (default for title and feed), desc (default for published date) ")
+	
+	// variables used to parse --since flag
+	var since time.Time
+	var sinceLabel string
+	now := time.Now()
+
+	fs.Func("since", "filters for posts newer than provided value (e.g. 5d, 24h, or YYYY-MM-DD)", func(s string) error {
+		t, err := parseSince(s, now)
+		if err != nil {
+			return err
+		}
+
+		since = text
+		sinceLabel = s
+		return nil
+	})
 
 	if err := fs.Parse(args); err != nil {
 		return browseFlags{}, err
@@ -555,10 +576,17 @@ func parseBrowseFlags(args []string) (browseFlags, error){
 		return browseFlags{}, errors.New("--limit must equal at least 1")
 	}
 
+	// Add upper range for 'limit'
+	if *limit > 1000 {
+		return browseFlags{}, errors.New("--limit must be less than 1000")
+	}
+
 	return browseFlags{
 		Sort: *sort,
 		Limit: *limit,
 		Order: *order,
+		Since: since,
+		SinceLabel: sinceLabel,
 	}, nil
 }
 
@@ -584,6 +612,36 @@ func describeSort(sort, order string) string {
 	return fmt.Sprintf("%s (%s, %s)", sort, direction, hint)
 }
 
+//
+func parseSince(value string now time.Time) (time.Time, error) {
+	value := strings.TrimSpace(value)
+
+	// Format 1: YYYY-MM-DD
+	if t, err := time.ParseInLocation(time.DateOnly, value, time.Local); err == nil {
+		if t.After(now) {
+			return time.Time{}, fmt.Errorf("%s is in the future", value)
+		}
+		return t, nil
+	}
+
+	// Format 2: a number of days (e.g. 5d)
+	if numString, ok := strings.CutSuffix(value, "d"); ok {
+		days, err := strconv.Atoi(numString)
+		if err != nil | days < 1 {
+			return time.Time{}, fmt.Errorf("invalid number of days: %s", value)
+		}
+
+		return now.AddDate(0, 0, -days), nil
+	}
+
+	// Format 3: a Go duration (e.g. 24h, 90m, 1h30m)
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		return time.Time{}, fmt.Errorf("invalid duration: %s", value)
+	}
+	return now.Add(-d), nil
+}
+
 // Prints user's posts
 func handlerBrowse(s *state, cmd command, user database.User) error {
 	flags, err := parseBrowseFlags(cmd.arguments)
@@ -593,7 +651,6 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	if err != nil {
 		return err
 	}
-
 
 	// Get current user's posts from database
 	posts, err := s.db.GetPostsForUser(context.Background(), database.GetPostsForUserParams{
