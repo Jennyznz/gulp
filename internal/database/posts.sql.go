@@ -77,7 +77,7 @@ WHERE
     AND 
     ($3::timestamp IS NULL OR posts.published_at <= $3::timestamp)
     AND
-    ($4::uuid IS NULL OR posts.id = $4::uuid)
+    ($4::uuid IS NULL OR feeds.user_id = $4::uuid)
 ORDER BY
     CASE WHEN $5::text = 'published' AND $6:: text = 'desc' THEN posts.published_at END DESC,
     CASE WHEN $5::text = 'published' AND $6:: text = 'asc' THEN posts.published_at END ASC,
