@@ -676,18 +676,19 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	var addedByUserID uuid.NullUUID
 	if flags.AddedBy != "" {
 		name := flags.AddedBy
-		if name == "me" {
-			name = user.Name
-		}
-		addedByUser, err := s.db.GetUser(context.Background(), name)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("browse: no user named %q", flags.AddedBy)
-		}
-		if err != nil {
-			return fmt.Errorf("couldn't look up user %q: %w", flags.AddedBy, err)
-		}
 
-		addedByUserID = uuid.NullUUID{UUID: addedByUser.ID, Valid: true}
+		if name == "me" {
+			addedByUserID = uuid.NullUUID{UUID: user.ID, Valid: true}
+		} else {
+			addedByUser, err := s.db.GetUser(context.Background(), name)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("browse: no user named %q", flags.AddedBy)
+			}
+			if err != nil {
+				return fmt.Errorf("couldn't look up user %q: %w", flags.AddedBy, err)
+			}
+			addedByUserID = uuid.NullUUID{UUID: addedByUser.ID, Valid: true}
+		}
 	}
 
 	// Build database query parameters
@@ -719,14 +720,14 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	}
 	untilStatus := ""
 	if !flags.Until.IsZero() {
-		sinceStatus = fmt.Sprintf(" - until %s (%s)", flags.UntilLabel, flags.Until.Format("2006-01-02 15:04"))
+		untilStatus = fmt.Sprintf(" - until %s (%s)", flags.UntilLabel, flags.Until.Format("2006-01-02 15:04"))
 	}
 
 	if len(posts) == 0 {
 		if sinceStatus != "" {
-			fmt.Printf("No posts found%s. Try a longer/older --since value.\n", sinceStatus)
+			fmt.Printf("No posts found%s. Try an older --since value.\n", sinceStatus)
 		} else if untilStatus != "" {
-			fmt.Printf("No posts found%s. Try a longer/older --since value.\n", untilStatus)
+			fmt.Printf("No posts found%s. Try a newer --until value.\n", untilStatus)
 		} else {
 			fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
 		}
