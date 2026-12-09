@@ -41,3 +41,31 @@ func TestParseSince(t *testing.T) {
 	}
 }
 
+func TestParseBrowseFlagsSince(t *testing.T) {
+	// --since value not provided
+	flags, err := parseBrowseFlags([]string{}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !flags.Since.IsZero() {
+		t.Errorf("expected no --since filter, got %v", flags.Since)
+	}
+
+	// valid --since value provided
+	flags, err = parseBrowseFlags([]string{"--since=5d"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := testNow.AddDate(0, 0, -5); !flags.Since.Equal(want) {
+		t.Errorf("Since = %v, want %v", flags.Since, want)
+	}
+	if flags.SinceLabel != "5d" {
+		t.Errorf("SinceLabel = %s, want %s", flags.SinceLabel, "5d")
+	}
+
+	// invalid --since value provided
+	if _, err := parseBrowseFlags([]string{"--since=5w"}, testNow); err == nil {
+		t.Error("expected an error for invalid --since=5w")
+	}
+} 
+
