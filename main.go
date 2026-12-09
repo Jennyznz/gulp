@@ -515,7 +515,7 @@ type browseFlags struct {
 	SinceLabel string // value provided by user, for display
 }
 
-func parseBrowseFlags(args []string) (browseFlags, error){
+func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 	// Define default values of flags and -help text
 	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
 
@@ -526,7 +526,6 @@ func parseBrowseFlags(args []string) (browseFlags, error){
 	// variables used to parse --since flag
 	var since time.Time
 	var sinceLabel string
-	now := time.Now()
 
 	fs.Func("since", "filters for posts newer than provided value (e.g. 5d, 24h, or YYYY-MM-DD)", func(s string) error {
 		t, err := parseSince(s, now)
@@ -643,7 +642,7 @@ func parseSince(value string, now time.Time) (time.Time, error) {
 
 // Prints user's posts
 func handlerBrowse(s *state, cmd command, user database.User) error {
-	flags, err := parseBrowseFlags(cmd.arguments)
+	flags, err := parseBrowseFlags(cmd.arguments, time.Now())
 	if errors.Is(err, flag.ErrHelp) {
 		return nil // usage guidelines already printed
 	}
@@ -676,7 +675,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 
 	if len(posts) == 0 {
 		if filter != "" {
-			fmt.Println("No posts found%s. Try a longer/older --since value.\n", filter)
+			fmt.Printf("No posts found%s. Try a longer/older --since value.\n", filter)
 		} else {
 			fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
 		}
