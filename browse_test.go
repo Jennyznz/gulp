@@ -7,7 +7,7 @@ import (
 
 var testNow = time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
 
-func TestParseSince(t *testing.T) {
+func TestParseSinceAndUntilValues(t *testing.T) {
 	tests := []struct {
 		name string
 		input string
@@ -30,7 +30,7 @@ func TestParseSince(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := parseSince(tt.input, testNow)
+			res, err := parseSinceAndUntilValues(tt.input, testNow)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("parseSince(%q) error = %v, want error %v", tt.input, err, tt.wantErr)
 			}
@@ -69,3 +69,30 @@ func TestParseBrowseFlagsSince(t *testing.T) {
 	}
 } 
 
+func TestParseBrowseFlagsUntil(t *testing.T) {
+	// --until value not provided
+	flags, err := parseBrowseFlags([]string{}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !flags.Until.IsZero() {
+		t.Errorf("expected no --until filter, got %v", flags.Until)
+	}
+
+	// valid --until value provided
+	flags, err = parseBrowseFlags([]string{"--until=5d"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := testNow.AddDate(0, 0, -5); !flags.Until.Equal(want) {
+		t.Errorf("Until = %v, want %v", flags.Until, want)
+	}
+	if flags.UntilLabel != "5d" {
+		t.Errorf("UntilLabel = %s, want %s", flags.UntilLabel, "5d")
+	}
+
+	// invalid --until value provided
+	if _, err := parseBrowseFlags([]string{"--until=5w"}, testNow); err == nil {
+		t.Error("expected an error for invalid --until=5w")
+	}
+} 
