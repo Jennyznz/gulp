@@ -76,22 +76,25 @@ WHERE
     ($2::timestamp IS NULL OR posts.published_at >= $2::timestamp)
     AND 
     ($3::timestamp IS NULL OR posts.published_at <= $3::timestamp)
+    AND
+    ($4::uuid IS NULL OR posts.id = $4::uuid)
 ORDER BY
-    CASE WHEN $4::text = 'published' AND $5:: text = 'desc' THEN posts.published_at  END DESC,
-    CASE WHEN $4::text = 'published' AND $5:: text = 'asc' THEN posts.published_at  END ASC,
-    CASE WHEN $4::text = 'title' AND $5:: text = 'asc' THEN lower(posts.title) END ASC,
-    CASE WHEN $4::text = 'title' AND $5:: text = 'desc' THEN lower(posts.title) END DESC,
-    CASE WHEN $4::text = 'feed' AND $5:: text = 'asc' THEN lower(feeds.name) END ASC,
-    CASE WHEN $4::text = 'feed' AND $5:: text = 'desc' THEN lower(feeds.name) END DESC,
+    CASE WHEN $5::text = 'published' AND $6:: text = 'desc' THEN posts.published_at END DESC,
+    CASE WHEN $5::text = 'published' AND $6:: text = 'asc' THEN posts.published_at END ASC,
+    CASE WHEN $5::text = 'title' AND $6:: text = 'asc' THEN lower(posts.title) END ASC,
+    CASE WHEN $5::text = 'title' AND $6:: text = 'desc' THEN lower(posts.title) END DESC,
+    CASE WHEN $5::text = 'feed' AND $6:: text = 'asc' THEN lower(feeds.name) END ASC,
+    CASE WHEN $5::text = 'feed' AND $6:: text = 'desc' THEN lower(feeds.name) END DESC,
     posts.published_at DESC NULLS LAST,
     posts.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type GetPostsForUserParams struct {
 	UserID      uuid.UUID
 	Since       sql.NullTime
 	Until       sql.NullTime
+	AddedBy     uuid.NullUUID
 	Sort        string
 	SortOrder   string
 	ResultLimit int32
@@ -102,6 +105,7 @@ func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams
 		arg.UserID,
 		arg.Since,
 		arg.Until,
+		arg.AddedBy,
 		arg.Sort,
 		arg.SortOrder,
 		arg.ResultLimit,

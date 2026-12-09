@@ -24,9 +24,11 @@ WHERE
     (sqlc.narg('since')::timestamp IS NULL OR posts.published_at >= sqlc.narg('since')::timestamp)
     AND 
     (sqlc.narg('until')::timestamp IS NULL OR posts.published_at <= sqlc.narg('until')::timestamp)
+    AND
+    (sqlc.narg('addedBy')::uuid IS NULL OR posts.id = sqlc.narg('addedBy')::uuid)
 ORDER BY
-    CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'desc' THEN posts.published_at  END DESC,
-    CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'asc' THEN posts.published_at  END ASC,
+    CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'desc' THEN posts.published_at END DESC,
+    CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'asc' THEN posts.published_at END ASC,
     CASE WHEN @sort::text = 'title' AND @sort_order:: text = 'asc' THEN lower(posts.title) END ASC,
     CASE WHEN @sort::text = 'title' AND @sort_order:: text = 'desc' THEN lower(posts.title) END DESC,
     CASE WHEN @sort::text = 'feed' AND @sort_order:: text = 'asc' THEN lower(feeds.name) END ASC,

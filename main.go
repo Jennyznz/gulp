@@ -515,15 +515,19 @@ type browseFlags struct {
 	SinceLabel string // value provided by user, for display
 	Until time.Time // when zero, there is no filter
 	UntilLabel string // value provided by user, for display
+	AddedBy string // when "", there is no filter
 }
 
 func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
-	// Define default values of flags and -help text
+
 	fs := flag.NewFlagSet("browse", flag.ContinueOnError)
 
+	// Define default values of flags and -help text
 	sort := fs.String("sort", "published", "options: published, title, feed")
 	limit := fs.Int("limit", 5, "accepts integers")
-	order := fs.String("order", "", "options: asc (default for title and feed), desc (default for published date) ")
+	order := fs.String("order", "", "options: asc (default for title and feed), desc (default for published date)")
+	addedBy := fs.String("added-by", "", "filters for posts added by provided user")
+
 	
 	// variables used to parse --since flag
 	var since time.Time
@@ -534,7 +538,6 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		if err != nil {
 			return err
 		}
-
 		since = t
 		sinceLabel = s
 		return nil
@@ -549,7 +552,6 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		if err != nil {
 			return err
 		}
-
 		until = t
 		untilLabel = s
 		return nil
@@ -558,6 +560,7 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 	if err := fs.Parse(args); err != nil {
 		return browseFlags{}, err
 	}
+
 
 	// Reject stray positional arguments
 	if fs.NArg() > 0 {
@@ -605,6 +608,7 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		SinceLabel: sinceLabel,
 		Until: until,
 		UntilLabel: untilLabel,
+		AddedBy: *addedBy,
 	}, nil
 }
 
@@ -669,12 +673,30 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		return err
 	}
 
+	var addedByUserID uuid.NullUUID
+	if flags.AddedBy != "" {
+		name := flags.AddedBy
+		if name == "me" {
+			name = user.Name
+		}
+		addedByUser, err := s.db.GetUser(context.Background(), name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("browse: no user named %q", flags.AddedBy)
+		}
+		if err != nil {
+			return fmt.Errorf("couldn't look up user %q: %w", flags.AddedBy, err)
+		}
+
+		addedByUserID = uuid.NullUUID{UUID: addedByUser.ID, Valid: true}
+	}
+
 	// Build database query parameters
 	params := database.GetPostsForUserParams{
 							UserID: user.ID,
 							Sort: flags.Sort,
 							SortOrder: flags.SortOrder,
 							ResultLimit: int32(flags.Limit),
+							AddedBy: addedByUserID,
 	}
 	if !flags.Since.IsZero() {
 		params.Since = sql.NullTime{ Time: flags.Since.UTC(), Valid: true }
