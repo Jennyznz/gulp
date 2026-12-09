@@ -513,6 +513,8 @@ type browseFlags struct {
 	SortOrder string
 	Since time.Time // when zero, there is no filter
 	SinceLabel string // value provided by user, for display
+	Until time.Time // when zero, there is no filter
+	UntilLabel string // value provided by user, for display
 }
 
 func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
@@ -528,13 +530,28 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 	var sinceLabel string
 
 	fs.Func("since", "filters for posts newer than provided value (e.g. 5d, 24h, or YYYY-MM-DD)", func(s string) error {
-		t, err := parseSince(s, now)
+		t, err := parseSinceAndUntilValues(s, now)
 		if err != nil {
 			return err
 		}
 
 		since = t
 		sinceLabel = s
+		return nil
+	})
+
+	// variables used to parse --until flag
+	var until time.Time
+	var untilLabel string
+
+	fs.Func("until", "filters for posts older than provided value (e.g. 5d, 24h, or YYYY-MM-DD)", func(s string) error {
+		t, err := parseSinceAndUntilValues(s, now)
+		if err != nil {
+			return err
+		}
+
+		until = t
+		untilLabel = s
 		return nil
 	})
 
@@ -586,6 +603,8 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		SortOrder: *order,
 		Since: since,
 		SinceLabel: sinceLabel,
+		Until: until,
+		UntilLabel: untilLabel,
 	}, nil
 }
 
@@ -611,7 +630,7 @@ func describeSort(sort, order string) string {
 	return fmt.Sprintf("%s (%s, %s)", sort, direction, hint)
 }
 
-func parseSince(value string, now time.Time) (time.Time, error) {
+func parseSinceAndUntilValues(value string, now time.Time) (time.Time, error) {
 	value = strings.TrimSpace(value)
 
 	// Format 1: YYYY-MM-DD
@@ -658,7 +677,11 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 							ResultLimit: int32(flags.Limit),
 	}
 	if !flags.Since.IsZero() {
-		params.Since = sql.NullTime{Time: flags.Since.UTC(), Valid: true}
+		params.Since = sql.NullTime{ Time: flags.Since.UTC(), Valid: true }
+	}
+
+	if !flags.Until.IsZero() {
+		params.Until = sql.NullTime{ Time: flags.Until.UTC(), Valid: true}
 	}
 
 	// Run query
@@ -667,15 +690,21 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		return fmt.Errorf("Error fetching user posts: %w", err)
 	}
 
-	// Describe since filter, if provided
-	filter := ""
+	// Describe since and until filters, if provided
+	sinceStatus := ""
 	if !flags.Since.IsZero() {
-		filter = fmt.Sprintf(" - since %s (%s)", flags.SinceLabel, flags.Since.Format("2006-01-02 15:04"))
+		sinceStatus = fmt.Sprintf(" - since %s (%s)", flags.SinceLabel, flags.Since.Format("2006-01-02 15:04"))
+	}
+	untilStatus := ""
+	if !flags.Until.IsZero() {
+		sinceStatus = fmt.Sprintf(" - until %s (%s)", flags.UntilLabel, flags.Until.Format("2006-01-02 15:04"))
 	}
 
 	if len(posts) == 0 {
-		if filter != "" {
-			fmt.Printf("No posts found%s. Try a longer/older --since value.\n", filter)
+		if sinceStatus != "" {
+			fmt.Printf("No posts found%s. Try a longer/older --since value.\n", sinceStatus)
+		} else if untilStatus != "" {
+			fmt.Printf("No posts found%s. Try a longer/older --since value.\n", untilStatus)
 		} else {
 			fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
 		}
@@ -683,7 +712,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	}
 
 
-	fmt.Printf("Showing %d posts, sorted by %s%s\n\n", len(posts), describeSort(flags.Sort, flags.SortOrder), filter)
+	fmt.Printf("Showing %d posts, sorted by %s%s%s\n\n", len(posts), describeSort(flags.Sort, flags.SortOrder), sinceStatus, untilStatus)
 	for _, post := range posts {
 		fmt.Printf("* %s\n", post.Title)
 		fmt.Printf("	%s\n", post.PublishedAt.Format("2006-01-02"))

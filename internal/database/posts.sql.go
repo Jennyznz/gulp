@@ -72,23 +72,26 @@ SELECT posts.id, posts.created_at, posts.updated_at, posts.title, posts.url, pos
 FROM user_feed_follows
 INNER JOIN posts ON user_feed_follows.feed_id = posts.feed_id
 INNER JOIN feeds ON feeds.id = posts.feed_id
-WHERE $2::timestamp IS NULL 
-    OR posts.published_at >= $2::timestamp
+WHERE 
+    ($2::timestamp IS NULL OR posts.published_at >= $2::timestamp)
+    AND 
+    ($3::timestamp IS NULL OR posts.published_at <= $3::timestamp)
 ORDER BY
-    CASE WHEN $3::text = 'published' AND $4:: text = 'desc' THEN posts.published_at  END DESC,
-    CASE WHEN $3::text = 'published' AND $4:: text = 'asc' THEN posts.published_at  END ASC,
-    CASE WHEN $3::text = 'title' AND $4:: text = 'asc' THEN lower(posts.title) END ASC,
-    CASE WHEN $3::text = 'title' AND $4:: text = 'desc' THEN lower(posts.title) END DESC,
-    CASE WHEN $3::text = 'feed' AND $4:: text = 'asc' THEN lower(feeds.name) END ASC,
-    CASE WHEN $3::text = 'feed' AND $4:: text = 'desc' THEN lower(feeds.name) END DESC,
+    CASE WHEN $4::text = 'published' AND $5:: text = 'desc' THEN posts.published_at  END DESC,
+    CASE WHEN $4::text = 'published' AND $5:: text = 'asc' THEN posts.published_at  END ASC,
+    CASE WHEN $4::text = 'title' AND $5:: text = 'asc' THEN lower(posts.title) END ASC,
+    CASE WHEN $4::text = 'title' AND $5:: text = 'desc' THEN lower(posts.title) END DESC,
+    CASE WHEN $4::text = 'feed' AND $5:: text = 'asc' THEN lower(feeds.name) END ASC,
+    CASE WHEN $4::text = 'feed' AND $5:: text = 'desc' THEN lower(feeds.name) END DESC,
     posts.published_at DESC NULLS LAST,
     posts.id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type GetPostsForUserParams struct {
 	UserID      uuid.UUID
 	Since       sql.NullTime
+	Until       sql.NullTime
 	Sort        string
 	SortOrder   string
 	ResultLimit int32
@@ -98,6 +101,7 @@ func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams
 	rows, err := q.db.QueryContext(ctx, getPostsForUser,
 		arg.UserID,
 		arg.Since,
+		arg.Until,
 		arg.Sort,
 		arg.SortOrder,
 		arg.ResultLimit,
