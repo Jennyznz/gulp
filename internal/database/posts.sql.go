@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,20 +72,23 @@ SELECT posts.id, posts.created_at, posts.updated_at, posts.title, posts.url, pos
 FROM user_feed_follows
 INNER JOIN posts ON user_feed_follows.feed_id = posts.feed_id
 INNER JOIN feeds ON feeds.id = posts.feed_id
+WHERE $2::timestamp IS NULL 
+    OR posts.published_at >= $2::timestamp
 ORDER BY
-    CASE WHEN $2::text = 'published' AND $3:: text = 'desc' THEN posts.published_at  END DESC,
-    CASE WHEN $2::text = 'published' AND $3:: text = 'asc' THEN posts.published_at  END ASC,
-    CASE WHEN $2::text = 'title' AND $3:: text = 'asc' THEN lower(posts.title) END ASC,
-    CASE WHEN $2::text = 'title' AND $3:: text = 'desc' THEN lower(posts.title) END DESC,
-    CASE WHEN $2::text = 'feed' AND $3:: text = 'asc' THEN lower(feeds.name) END ASC,
-    CASE WHEN $2::text = 'feed' AND $3:: text = 'desc' THEN lower(feeds.name) END DESC,
+    CASE WHEN $3::text = 'published' AND $4:: text = 'desc' THEN posts.published_at  END DESC,
+    CASE WHEN $3::text = 'published' AND $4:: text = 'asc' THEN posts.published_at  END ASC,
+    CASE WHEN $3::text = 'title' AND $4:: text = 'asc' THEN lower(posts.title) END ASC,
+    CASE WHEN $3::text = 'title' AND $4:: text = 'desc' THEN lower(posts.title) END DESC,
+    CASE WHEN $3::text = 'feed' AND $4:: text = 'asc' THEN lower(feeds.name) END ASC,
+    CASE WHEN $3::text = 'feed' AND $4:: text = 'desc' THEN lower(feeds.name) END DESC,
     posts.published_at DESC NULLS LAST,
     posts.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type GetPostsForUserParams struct {
 	UserID      uuid.UUID
+	Since       sql.NullTime
 	Sort        string
 	SortOrder   string
 	ResultLimit int32
@@ -93,6 +97,7 @@ type GetPostsForUserParams struct {
 func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams) ([]Post, error) {
 	rows, err := q.db.QueryContext(ctx, getPostsForUser,
 		arg.UserID,
+		arg.Since,
 		arg.Sort,
 		arg.SortOrder,
 		arg.ResultLimit,

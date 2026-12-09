@@ -510,7 +510,7 @@ func handlerUnfollow(s *state, cmd command, user database.User) error {
 type browseFlags struct {
 	Sort string
 	Limit int
-	Order string
+	SortOrder string
 	Since time.Time // when zero, there is no filter
 	SinceLabel string // value provided by user, for display
 }
@@ -534,7 +534,7 @@ func parseBrowseFlags(args []string) (browseFlags, error){
 			return err
 		}
 
-		since = text
+		since = t
 		sinceLabel = s
 		return nil
 	})
@@ -584,7 +584,7 @@ func parseBrowseFlags(args []string) (browseFlags, error){
 	return browseFlags{
 		Sort: *sort,
 		Limit: *limit,
-		Order: *order,
+		SortOrder: *order,
 		Since: since,
 		SinceLabel: sinceLabel,
 	}, nil
@@ -612,9 +612,8 @@ func describeSort(sort, order string) string {
 	return fmt.Sprintf("%s (%s, %s)", sort, direction, hint)
 }
 
-//
-func parseSince(value string now time.Time) (time.Time, error) {
-	value := strings.TrimSpace(value)
+func parseSince(value string, now time.Time) (time.Time, error) {
+	value = strings.TrimSpace(value)
 
 	// Format 1: YYYY-MM-DD
 	if t, err := time.ParseInLocation(time.DateOnly, value, time.Local); err == nil {
@@ -627,7 +626,7 @@ func parseSince(value string now time.Time) (time.Time, error) {
 	// Format 2: a number of days (e.g. 5d)
 	if numString, ok := strings.CutSuffix(value, "d"); ok {
 		days, err := strconv.Atoi(numString)
-		if err != nil | days < 1 {
+		if err != nil || days < 1 {
 			return time.Time{}, fmt.Errorf("invalid number of days: %s", value)
 		}
 
@@ -652,22 +651,40 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		return err
 	}
 
-	// Get current user's posts from database
-	posts, err := s.db.GetPostsForUser(context.Background(), database.GetPostsForUserParams{
+	// Build database query parameters
+	params := database.GetPostsForUserParams{
 							UserID: user.ID,
 							Sort: flags.Sort,
+							SortOrder: flags.SortOrder,
 							ResultLimit: int32(flags.Limit),
-						})
+	}
+	if !flags.Since.IsZero() {
+		params.Since = sql.NullTime{Time: flags.Since.UTC(), Valid: true}
+	}
+
+	// Run query
+	posts, err := s.db.GetPostsForUser(context.Background(), params)
 	if err != nil {
 		return fmt.Errorf("Error fetching user posts: %w", err)
 	}
 
+	// Describe since filter, if provided
+	filter := ""
+	if !flags.Since.IsZero() {
+		filter = fmt.Sprintf(" - since %s (%s)", flags.SinceLabel, flags.Since.Format("2006-01-02 15:04"))
+	}
+
 	if len(posts) == 0 {
-		fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
+		if filter != "" {
+			fmt.Println("No posts found%s. Try a longer/older --since value.\n", filter)
+		} else {
+			fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
+		}
+		return nil
 	}
 
 
-	fmt.Printf("Showing %d posts, sorted by %s\n\n", len(posts), describeSort(flags.Sort, flags.Order))
+	fmt.Printf("Showing %d posts, sorted by %s%s\n\n", len(posts), describeSort(flags.Sort, flags.SortOrder), filter)
 	for _, post := range posts {
 		fmt.Printf("* %s\n", post.Title)
 		fmt.Printf("	%s\n", post.PublishedAt.Format("2006-01-02"))

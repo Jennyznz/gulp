@@ -20,6 +20,8 @@ SELECT posts.*
 FROM user_feed_follows
 INNER JOIN posts ON user_feed_follows.feed_id = posts.feed_id
 INNER JOIN feeds ON feeds.id = posts.feed_id
+WHERE sqlc.narg('since')::timestamp IS NULL 
+    OR posts.published_at >= sqlc.narg('since')::timestamp
 ORDER BY
     CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'desc' THEN posts.published_at  END DESC,
     CASE WHEN @sort::text = 'published' AND @sort_order:: text = 'asc' THEN posts.published_at  END ASC,
