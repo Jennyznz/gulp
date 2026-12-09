@@ -600,6 +600,11 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		return browseFlags{}, errors.New("--limit must be less than 1000")
 	}
 
+	// --since value must be before --until, if both flags are provided
+	if !since.IsZero() && !until.IsZero() && !since.Before(until) {
+		return browseFlags{}, errors.New("--since must be a time before --until")
+	}
+
 	return browseFlags{
 		Sort: *sort,
 		Limit: *limit,
@@ -634,7 +639,7 @@ func describeSort(sort, order string) string {
 	return fmt.Sprintf("%s (%s, %s)", sort, direction, hint)
 }
 
-func parseSinceAndUntilValues(value string, now time.Time) (time.Time, error) {
+func parseSinceValues(value string, now time.Time) (time.Time, error) {
 	value = strings.TrimSpace(value)
 
 	// Format 1: YYYY-MM-DD
@@ -643,6 +648,35 @@ func parseSinceAndUntilValues(value string, now time.Time) (time.Time, error) {
 			return time.Time{}, fmt.Errorf("%s is in the future", value)
 		}
 		return t, nil
+	}
+
+	// Format 2: a number of days (e.g. 5d)
+	if numString, ok := strings.CutSuffix(value, "d"); ok {
+		days, err := strconv.Atoi(numString)
+		if err != nil || days < 1 {
+			return time.Time{}, fmt.Errorf("invalid number of days: %s", value)
+		}
+
+		return now.AddDate(0, 0, -days), nil
+	}
+
+	// Format 3: a Go duration (e.g. 24h, 90m, 1h30m)
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		return time.Time{}, fmt.Errorf("invalid duration: %s", value)
+	}
+	return now.Add(-d), nil
+}
+
+func parseUntilValues(value string, now time.Time) (time.Time, error) {
+	value = strings.TrimSpace(value)
+
+	// Format 1: YYYY-MM-DD
+	if t, err := time.ParseInLocation(time.DateOnly, value, time.Local); err == nil {
+		if t.After(now) {
+			return time.Time{}, fmt.Errorf("%s is in the future", value)
+		}
+		return t.AddDate(0, 0, 1), nil	// Move cutoff date to the start of the next day, so that --until is inclusive
 	}
 
 	// Format 2: a number of days (e.g. 5d)
@@ -740,7 +774,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		return nil
 	}
 
-
+	// Display active filters in output header
 	fmt.Printf("Showing %d posts, sorted by %s%s%s%s\n\n", len(posts), describeSort(flags.Sort, flags.SortOrder), sinceStatus, untilStatus, addedByStatus)
 	for _, post := range posts {
 		fmt.Printf("* %s\n", post.Title)

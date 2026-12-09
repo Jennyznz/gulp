@@ -95,4 +95,9 @@ func TestParseBrowseFlagsUntil(t *testing.T) {
 	if _, err := parseBrowseFlags([]string{"--until=5w"}, testNow); err == nil {
 		t.Error("expected an error for invalid --until=5w")
 	}
+
+	// checks if --since value correctly comes before --until value
+	if _, err := parseBrowseFlags([]string{"--since=2d --until=5d"}, testNow); err == nil {
+		t.Errorf("expected an error for invalid --since value after --until value")
+	}
 } 
