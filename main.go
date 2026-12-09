@@ -673,6 +673,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		return err
 	}
 
+	// Get userID for AddedBy parameter
 	var addedByUserID uuid.NullUUID
 	if flags.AddedBy != "" {
 		name := flags.AddedBy
@@ -716,11 +717,16 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	// Describe since and until filters, if provided
 	sinceStatus := ""
 	if !flags.Since.IsZero() {
-		sinceStatus = fmt.Sprintf(" - since %s (%s)", flags.SinceLabel, flags.Since.Format("2006-01-02 15:04"))
+		sinceStatus = fmt.Sprintf(" • since: %s (%s)", flags.SinceLabel, flags.Since.Format("2006-01-02 15:04"))
 	}
 	untilStatus := ""
 	if !flags.Until.IsZero() {
-		untilStatus = fmt.Sprintf(" - until %s (%s)", flags.UntilLabel, flags.Until.Format("2006-01-02 15:04"))
+		untilStatus = fmt.Sprintf(" • until: %s (%s)", flags.UntilLabel, flags.Until.Format("2006-01-02 15:04"))
+	}
+
+	addedByStatus := ""
+	if flags.AddedBy != "" {
+		addedByStatus = fmt.Sprintf(" • added by: %s", flags.AddedBy)
 	}
 
 	if len(posts) == 0 {
@@ -735,7 +741,7 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 	}
 
 
-	fmt.Printf("Showing %d posts, sorted by %s%s%s\n\n", len(posts), describeSort(flags.Sort, flags.SortOrder), sinceStatus, untilStatus)
+	fmt.Printf("Showing %d posts, sorted by %s%s%s%s\n\n", len(posts), describeSort(flags.Sort, flags.SortOrder), sinceStatus, untilStatus, addedByStatus)
 	for _, post := range posts {
 		fmt.Printf("* %s\n", post.Title)
 		fmt.Printf("	%s\n", post.PublishedAt.Format("2006-01-02"))
