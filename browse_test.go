@@ -7,7 +7,7 @@ import (
 
 var testNow = time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
 
-func TestParseSinceAndUntilValues(t *testing.T) {
+func TestParseSinceValues(t *testing.T) {
 	tests := []struct {
 		name string
 		input string
@@ -30,7 +30,7 @@ func TestParseSinceAndUntilValues(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := parseSinceAndUntilValues(tt.input, testNow)
+			res, err := parseSinceValues(tt.input, testNow)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("parseSince(%q) error = %v, want error %v", tt.input, err, tt.wantErr)
 			}
@@ -101,3 +101,20 @@ func TestParseBrowseFlagsUntil(t *testing.T) {
 		t.Errorf("expected an error for invalid --since value after --until value")
 	}
 } 
+
+func TestParseBrowseFlagsAddedBy(t *testing.T) {
+	// added-by value not provided
+	flags, err := parseBrowseFlags([]string{}, testNow) 
+	if err != nil {
+		t.Fatal(err) // no error should be returned when added by flag is not included
+	}
+
+	// valid added-by value is provided
+	flags, err = parseBrowseFlags([]string{"--added-by=alice"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags.AddedBy != "alice" {
+		t.Errorf("AddedBy = %q, want %q", flags.AddedBy, "alice")
+	}
+}

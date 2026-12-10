@@ -532,9 +532,9 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 	// variables used to parse --since flag
 	var since time.Time
 	var sinceLabel string
-
+ 
 	fs.Func("since", "filters for posts newer than provided value (e.g. 5d, 24h, or YYYY-MM-DD)", func(s string) error {
-		t, err := parseSinceAndUntilValues(s, now)
+		t, err := parseSinceValues(s, now)
 		if err != nil {
 			return err
 		}
@@ -548,7 +548,7 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 	var untilLabel string
 
 	fs.Func("until", "filters for posts older than provided value (e.g. 5d, 24h, or YYYY-MM-DD)", func(s string) error {
-		t, err := parseSinceAndUntilValues(s, now)
+		t, err := parseUntilValues(s, now)
 		if err != nil {
 			return err
 		}
