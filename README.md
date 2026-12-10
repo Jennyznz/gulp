@@ -23,7 +23,20 @@ Usage: `go run . <command> [args...]`
 | `unfollow <url>` | Unfollows a feed. |
 | `following` | Lists the feeds you follow. |
 | `agg <interval>` | Aggregate feeds at provided interval (e.g. 30s, 5m, 1h30m; units: ns, us, ms, s, m, h). Prints resulting feeds. |
-| `browse [limit]` | Shows the latest posts from feeds you follow (default: 2). |
+| `browse [flags]` | Shows the latest posts from feeds you follow. See [browse flags](#browse). |
+
+### Flags
+
+#### `browse`
+Usage:  `go run . browse --<flag>=<value>`
+| Flag | Values | Default | Description |
+|---|---|---|---|
+| `sort` | `published`, `title`, `feed` | `published` | Sort posts by either published date, or alphabetically by post title or feed name |
+| `limit` | positive integers (e.g. 10) | `5` | Adjust number of posts returned by output |
+| `order` | `asc`, `desc` | `asc` (when sort value is `published`), `desc` (when sort value is `title` or `feed`) | Adjust order of posts returned by output |
+| `added-by` | any existing user's username | none | Filter posts by those from feeds added by specified user |
+| `since` | Accepts a number of days (e.g. 10d), a duration accepted by Go's time.ParseDuration function (e.g. 1h30m), or a date in YYYY-MM-DD format | none | Filter posts by those from with published-at dates after specified time |
+| `until` | Accepts a number of days (e.g. 10d), a duration accepted by Go's time.ParseDuration function (e.g. 1h30m), or a date in YYYY-MM-DD format | none | Filter posts by those from with published-at dates before specified time, inclusive |
 
 
 ## Prerequisites
