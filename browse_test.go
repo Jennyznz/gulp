@@ -32,10 +32,10 @@ func TestParseSinceValues(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			res, err := parseSinceValues(tt.input, testNow)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseSince(%q) error = %v, want error %v", tt.input, err, tt.wantErr)
+				t.Fatalf("parseSince(%q) error is %v, want error %v", tt.input, err, tt.wantErr)
 			}
 			if !tt.wantErr && !res.Equal(tt.want) {
-				t.Errorf("parseSince(%q) = %v, want error %v", tt.input, res, tt.wantErr)
+				t.Errorf("parseSince(%q) is %v, want error %v", tt.input, res, tt.wantErr)
 			}
 		})
 	}
@@ -57,10 +57,10 @@ func TestParseBrowseFlagsSince(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := testNow.AddDate(0, 0, -5); !flags.Since.Equal(want) {
-		t.Errorf("Since = %v, want %v", flags.Since, want)
+		t.Errorf("Since is %v, want %v", flags.Since, want)
 	}
 	if flags.SinceLabel != "5d" {
-		t.Errorf("SinceLabel = %s, want %s", flags.SinceLabel, "5d")
+		t.Errorf("SinceLabel is %s, want %s", flags.SinceLabel, "5d")
 	}
 
 	// invalid --since value provided
@@ -85,10 +85,10 @@ func TestParseBrowseFlagsUntil(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := testNow.AddDate(0, 0, -5); !flags.Until.Equal(want) {
-		t.Errorf("Until = %v, want %v", flags.Until, want)
+		t.Errorf("Until is %v, want %v", flags.Until, want)
 	}
 	if flags.UntilLabel != "5d" {
-		t.Errorf("UntilLabel = %s, want %s", flags.UntilLabel, "5d")
+		t.Errorf("UntilLabel is %s, want %s", flags.UntilLabel, "5d")
 	}
 
 	// invalid --until value provided
@@ -115,6 +115,99 @@ func TestParseBrowseFlagsAddedBy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if flags.AddedBy != "alice" {
-		t.Errorf("AddedBy = %q, want %q", flags.AddedBy, "alice")
+		t.Errorf("AddedBy is %q, want %q", flags.AddedBy, "alice")
+	}
+}
+
+func TestParseBrowseFlagsSort(t *testing.T) {
+	// value not provided
+	flags, err := parseBrowseFlags([]string{}, testNow) 
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags.Sort != "published" {
+		t.Errorf("expected default value of 'published' when sort flag is unspecified, instead got: %s", flags.Sort)
+	}
+
+	// valid sort value is provided
+	flags, err = parseBrowseFlags([]string{"--sort=title"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags.Sort != "title" {
+		t.Errorf("Sort is %q, want %q", flags.Sort, "title")
+	}
+
+	// invalid sort value is provided
+	flags, err = parseBrowseFlags([]string{"--sort=apple"}, testNow)
+	if err == nil {
+		t.Errorf("expected error on invalid value %s", "apple")
+	}
+}
+
+func TestParseBrowseFlagsLimit(t *testing.T) {
+	// value not provided
+	flags, err := parseBrowseFlags([]string{}, testNow) 
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags.Limit != 5 {
+		t.Errorf("expected default value of 5 when sort flag is unspecified, instead got: %d", flags.Limit)
+	}
+
+	// valid value is provided
+	flags, err = parseBrowseFlags([]string{"--limit=10"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags.Limit != 10 {
+		t.Errorf("Limit is %d, want %d", flags.Limit, 10)
+	}
+}
+
+func TestParseBrowseFlagsOrder(t *testing.T) {
+	// value not provided
+	flags, err := parseBrowseFlags([]string{}, testNow) 
+	if err != nil {
+		t.Fatal(err)
+	}
+	// check for default order values based on sort values
+	switch flags.Sort {
+	case "published" :
+		if flags.SortOrder != "desc" {
+			t.Errorf("expected default order value of 'desc' when sorted by published, instead got: %s", flags.SortOrder)
+		}
+	case "title" :
+		if flags.SortOrder != "asc" {
+			t.Errorf("expected default order value of 'asc' when sorted by title, instead got: %s", flags.SortOrder)
+		}
+	case "feed" :
+		if flags.SortOrder != "asc" {
+			t.Errorf("expected default order value of 'asc' when sorted by feed, instead got: %s", flags.SortOrder)
+		}
+	}
+
+	// valid value is provided
+	flags, err = parseBrowseFlags([]string{"--order=asc"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags.SortOrder != "asc" {
+		t.Errorf("Order is %s, want %s", flags.SortOrder, "asc")
+	}
+	
+	// valid value is provided
+	flags, err = parseBrowseFlags([]string{"--order=desc"}, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flags.SortOrder != "desc" {
+		t.Errorf("Order is %s, want %s", flags.SortOrder, "desc")
+	}
+
+	// invalid value is provided
+	flags, err = parseBrowseFlags([]string{"--order=gesc"}, testNow)
+	if err == nil {
+		t.Errorf("expected error on invalid order value %s", "gesc")
 	}
 }

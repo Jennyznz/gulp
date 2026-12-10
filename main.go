@@ -567,7 +567,7 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		return browseFlags{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 
-	// Check 'sort' value
+	// Check for valid 'sort' value 
 	switch *sort {
 	case "published", "title", "feed":
 	default:
@@ -583,7 +583,7 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		}
 	}
 
-	// Check 'order' value
+	// Check for valid 'order' value
 	switch *order {
 	case "asc", "desc":
 	default:
