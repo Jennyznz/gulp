@@ -14,12 +14,62 @@ import (
 	"flag"
 	"strings"
 	"strconv"
+	"golang.org/x/term"
 
 	"gulp/internal/config"
 	"gulp/internal/database"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 )
+
+type navAction int
+
+const (
+	navNone navAction = iota // unrecognized key is pressed
+	navNext
+	navPrev
+	navQuit
+)
+
+func readNavKey() (navAction, error) {
+	// Get file descriptor
+	fd := int(os.Stdin.Fd())	// value initially returned as a uintptr
+	oldState, err := term.MakeRaw(fd)	// Save copy of terminal settings before switch to raw mode
+	if err != nil {
+		return navQuit, err
+	}
+	defer term.Restore(fd, oldState) // Restore cooked mode terminal settings
+
+	// Read key press
+	buf := make([]byte, 3) 	// Create empty container of 3 bytes (due to potential arrow keys)
+	n, err := os.Stdin.Read(buf)
+	if err != nil {
+		return navQuit, err
+	}
+
+	// Detect arrow keys: ESC [ C (right) and ESC [ D (left)
+	if n == 3 && buf[0] == 27 && buf[11] == '[' { // Check for 3-byte escape sequence
+		switch buf[2] {
+		case 'C':
+			return navNext, nil
+		case 'D':
+			return navPrev, nil
+		}
+		return navNone, nil
+	}
+
+	// Detect single character keys for pagination
+	switch buf[0] {
+	case '>', '.', 'n':
+		return navNext, nil
+	case '<', ',' , 'p':
+		return navPrev, nil
+	case 'q', 27, 3, 4: // keys: q, Esc, Ctrl-C, Ctrl-D
+		return navQuit, nil
+	}
+	return navNone, nil
+
+}
 
 func main() {
 	configStruct, err := config.Read()
@@ -516,6 +566,7 @@ type browseFlags struct {
 	Until time.Time // when zero, there is no filter
 	UntilLabel string // value provided by user, for display
 	AddedBy string // when "", there is no filter
+	Page int
 }
 
 func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
@@ -527,7 +578,7 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 	limit := fs.Int("limit", 5, "accepts integers")
 	order := fs.String("order", "", "options: asc (default for title and feed), desc (default for published date)")
 	addedBy := fs.String("added-by", "", "filters for posts added by provided user")
-
+	page := fs.Int("page", 1, "page to start on")
 	
 	// variables used to parse --since flag
 	var since time.Time
@@ -605,6 +656,11 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		return browseFlags{}, errors.New("--since must be a time before --until")
 	}
 
+	// page must be at greater than 1
+	if *page < 1 {
+		return browseFlags{}, errors.New("--page must be at least 1")
+	}
+
 	return browseFlags{
 		Sort: *sort,
 		Limit: *limit,
@@ -614,6 +670,7 @@ func parseBrowseFlags(args []string, now time.Time) (browseFlags, error){
 		Until: until,
 		UntilLabel: untilLabel,
 		AddedBy: *addedBy,
+		Page: *page,
 	}, nil
 }
 
@@ -742,12 +799,6 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		params.Until = sql.NullTime{ Time: flags.Until.UTC(), Valid: true}
 	}
 
-	// Run query
-	posts, err := s.db.GetPostsForUser(context.Background(), params)
-	if err != nil {
-		return fmt.Errorf("Error fetching user posts: %w", err)
-	}
-
 	// Describe since and until filters, if provided
 	sinceStatus := ""
 	if !flags.Since.IsZero() {
@@ -763,23 +814,113 @@ func handlerBrowse(s *state, cmd command, user database.User) error {
 		addedByStatus = fmt.Sprintf(" • added by: %s", flags.AddedBy)
 	}
 
-	if len(posts) == 0 {
-		if sinceStatus != "" {
-			fmt.Printf("No posts found%s. Try an older --since value.\n", sinceStatus)
-		} else if untilStatus != "" {
-			fmt.Printf("No posts found%s. Try a newer --until value.\n", untilStatus)
-		} else {
-			fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
-		}
-		return nil
-	}
+	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))// Check that standard input and output are both connected to a terminal
 
-	// Display active filters in output header
-	fmt.Printf("Showing %d posts, sorted by %s%s%s%s\n\n", len(posts), describeSort(flags.Sort, flags.SortOrder), sinceStatus, untilStatus, addedByStatus)
+	page := flags.Page
+	// Run infinite loop
+	for {
+		params.ResultOffset = int32((page - 1) * flags.Limit)
+		// Run query to fetch page
+		posts, err := s.db.GetPostsForUser(context.Background(), params)
+		if err != nil {
+			return fmt.Errorf("couldn't get posts: %w", err)
+		}
+
+		if len(posts) == 0 {
+			if page > 1 {
+				fmt.Printf("Page %d is past the last page. Try a lower --page\n", page)
+			} else if sinceStatus != "" {
+				fmt.Printf("No posts found%s. Try an older --since value.\n", sinceStatus)
+			} else if untilStatus != "" {
+				fmt.Printf("No posts found%s. Try a newer --until value.\n", untilStatus)
+			} else {
+				fmt.Println("No posts yet. Follow some feeds and run `agg` command.")
+			}
+			return nil
+		}
+
+		total := int(posts[0].TotalCount)
+		totalPages := (total + flags.Limit - 1) / flags.Limit
+		
+
+		// Display page
+		if interactive {
+			fmt.Print("\033[H\033[2J") // Clear screen
+		}
+		printPage(posts, flags, page, totalPages, total, interactive, sinceStatus, untilStatus, addedByStatus)
+
+		// Finish if there's nothing to navigate
+		if !interactive || totalPages == 1 {
+			return nil
+		}
+
+		newPage, quit, err := waitForNavigation(page, totalPages)
+		if err != nil {
+			return err
+		}
+		if quit {
+			fmt.Println() // Shell prompt will start on a fresh line
+			return nil
+		}
+		page = newPage // Update to prev/next page
+	}
+}
+
+// Keep reading keys until there is a valid move or quit
+func waitForNavigation(page, totalPages int) (int, bool, error) {
+	for {
+		action, err := readNavKey()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return page, true, nil // input stream is closed, treat as quit
+			}
+			return page, true, err
+		}
+
+		switch action {
+		case navNext:
+			if page < totalPages {
+				return page + 1, false, nil
+			}
+		case navPrev:
+			if page > 1 {
+				return page - 1, false, nil
+			}
+		case navQuit:
+			return page, true, nil
+		}
+		// keep wating on unknown key, or on first and last page 
+	}
+}
+
+func printPage(posts []database.GetPostsForUserRow, flags browseFlags, page, totalPages, total int, interactive bool, sinceStatus, untilStatus, addedByStatus string) {
+	first := (page - 1) * flags.Limit + 1
+	last := first + len(posts) - 1
+	fmt.Printf("Showing posts %d-%d of %d (page %d of %d), sorted by %s%s%s%s\n\n", 
+	first, last, total, page, totalPages, describeSort(flags.Sort, flags.SortOrder), sinceStatus, untilStatus, addedByStatus)
+
 	for _, post := range posts {
 		fmt.Printf("* %s\n", post.Title)
-		fmt.Printf("	%s\n", post.PublishedAt.Format("2006-01-02"))
+		fmt.Printf("	%s\n", post.PublishedAt.Format(time.DateOnly))
 		fmt.Printf("	%s\n\n", post.Url)
 	}
-	return nil
+
+	// No
+	if !interactive {
+		if page < totalPages {
+			fmt.Printf("Page %d of %d • user --page=%d for more\n", page, totalPages, page + 1)
+		} 
+		return
+	}
+
+	// Print the navigation options possible from the current page
+	var keys []string
+	if page > 1 {
+		keys = append(keys, "[<] prev")
+	}
+	if page < totalPages {
+		keys = append(keys, "[>] next")
+	}
+	keys = append(keys, "[q] quit")
+	fmt.Printf("	%s\n", strings.Join(keys, "	"))
 }

@@ -16,7 +16,9 @@ WITH user_feed_follows AS (
     SELECT * FROM feed_follows
     WHERE feed_follows.user_id = $1
 )
-SELECT posts.*
+SELECT posts.*,
+    feeds.name AS feed_name,
+    COUNT(*) OVER () AS total_count
 FROM user_feed_follows
 INNER JOIN posts ON user_feed_follows.feed_id = posts.feed_id
 INNER JOIN feeds ON feeds.id = posts.feed_id
@@ -35,4 +37,5 @@ ORDER BY
     CASE WHEN @sort::text = 'feed' AND @sort_order:: text = 'desc' THEN lower(feeds.name) END DESC,
     posts.published_at DESC NULLS LAST,
     posts.id DESC
-LIMIT @result_limit;
+LIMIT @result_limit
+OFFSET @result_offset;

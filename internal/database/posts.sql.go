@@ -68,7 +68,9 @@ WITH user_feed_follows AS (
     SELECT id, created_at, updated_at, user_id, feed_id FROM feed_follows
     WHERE feed_follows.user_id = $1
 )
-SELECT posts.id, posts.created_at, posts.updated_at, posts.title, posts.url, posts.description, posts.published_at, posts.feed_id
+SELECT posts.id, posts.created_at, posts.updated_at, posts.title, posts.url, posts.description, posts.published_at, posts.feed_id,
+    feeds.name AS feed_name,
+    COUNT(*) OVER () AS total_count
 FROM user_feed_follows
 INNER JOIN posts ON user_feed_follows.feed_id = posts.feed_id
 INNER JOIN feeds ON feeds.id = posts.feed_id
@@ -87,20 +89,35 @@ ORDER BY
     CASE WHEN $5::text = 'feed' AND $6:: text = 'desc' THEN lower(feeds.name) END DESC,
     posts.published_at DESC NULLS LAST,
     posts.id DESC
-LIMIT $7
+LIMIT $8
+OFFSET $7
 `
 
 type GetPostsForUserParams struct {
-	UserID      uuid.UUID
-	Since       sql.NullTime
-	Until       sql.NullTime
-	AddedBy     uuid.NullUUID
-	Sort        string
-	SortOrder   string
-	ResultLimit int32
+	UserID       uuid.UUID
+	Since        sql.NullTime
+	Until        sql.NullTime
+	AddedBy      uuid.NullUUID
+	Sort         string
+	SortOrder    string
+	ResultOffset int32
+	ResultLimit  int32
 }
 
-func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams) ([]Post, error) {
+type GetPostsForUserRow struct {
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Title       string
+	Url         string
+	Description string
+	PublishedAt time.Time
+	FeedID      uuid.UUID
+	FeedName    string
+	TotalCount  int64
+}
+
+func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams) ([]GetPostsForUserRow, error) {
 	rows, err := q.db.QueryContext(ctx, getPostsForUser,
 		arg.UserID,
 		arg.Since,
@@ -108,15 +125,16 @@ func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams
 		arg.AddedBy,
 		arg.Sort,
 		arg.SortOrder,
+		arg.ResultOffset,
 		arg.ResultLimit,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Post
+	var items []GetPostsForUserRow
 	for rows.Next() {
-		var i Post
+		var i GetPostsForUserRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CreatedAt,
@@ -126,6 +144,8 @@ func (q *Queries) GetPostsForUser(ctx context.Context, arg GetPostsForUserParams
 			&i.Description,
 			&i.PublishedAt,
 			&i.FeedID,
+			&i.FeedName,
+			&i.TotalCount,
 		); err != nil {
 			return nil, err
 		}
