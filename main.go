@@ -48,7 +48,7 @@ func readNavKey() (navAction, error) {
 	}
 
 	// Detect arrow keys: ESC [ C (right) and ESC [ D (left)
-	if n == 3 && buf[0] == 27 && buf[11] == '[' { // Check for 3-byte escape sequence
+	if n == 3 && buf[0] == 27 && buf[1] == '[' { // Check for 3-byte escape sequence
 		switch buf[2] {
 		case 'C':
 			return navNext, nil
